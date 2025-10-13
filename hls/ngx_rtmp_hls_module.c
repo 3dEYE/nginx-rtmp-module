@@ -81,6 +81,9 @@ typedef struct {
     uint64_t                            aframe_pts;
 
     ngx_rtmp_hls_variant_t             *var;
+	
+    uint64_t                           first_frag_id;
+    uint64_t                           first_flv_ts;	
 } ngx_rtmp_hls_ctx_t;
 
 
@@ -872,19 +875,18 @@ ngx_rtmp_hls_get_fragment_id(ngx_rtmp_session_t *s, uint64_t ts)
 
     ctx = ngx_rtmp_get_module_ctx(s, ngx_rtmp_hls_module);
 
-    hacf = ngx_rtmp_get_module_app_conf(s, ngx_rtmp_hls_module);
-
-    switch (hacf->naming) {
-
-    case NGX_RTMP_HLS_NAMING_TIMESTAMP:
-        return ts;
-
-    case NGX_RTMP_HLS_NAMING_SYSTEM:
-        return (uint64_t) ngx_cached_time->sec * 1000 + ngx_cached_time->msec;
-
-    default: /* NGX_RTMP_HLS_NAMING_SEQUENTIAL */
-        return ctx->frag + ctx->nfrags;
+    if(!ctx->first_frag_id)
+    {
+        struct timeval tv;
+        gettimeofday(&tv, NULL);
+        uint64_t now_ms = (uint64_t)tv.tv_sec * 1000ULL + (uint64_t)tv.tv_usec / 1000ULL;
+        ctx->first_frag_id = now_ms;
+        ctx->first_flv_ts = ts;	
+        return now_ms;
     }
+    
+    uint64_t delta_ms = ts - ctx->first_flv_ts;
+    return ctx->first_frag_id + delta_ms;
 }
 
 
@@ -992,11 +994,6 @@ ngx_rtmp_hls_open_fragment(ngx_rtmp_session_t *s, uint64_t ts,
 
     id = ngx_rtmp_hls_get_fragment_id(s, ts);
     datetime = ngx_rtmp_hls_get_fragment_datetime(s, ts);
-
-    if (hacf->granularity) {
-        g = (ngx_uint_t) hacf->granularity;
-        id = (uint64_t) (id / g) * g;
-    }
 
     ngx_sprintf(ctx->stream.data + ctx->stream.len, "%uL.ts%Z", id);
 
@@ -1620,7 +1617,9 @@ ngx_rtmp_hls_close_stream(ngx_rtmp_session_t *s, ngx_rtmp_close_stream_t *v)
                    "hls: close stream");
 
     ngx_rtmp_hls_close_fragment(s);
-
+	
+    ctx->first_frag_id = 0;
+    ctx->first_flv_ts = 0;
 next:
     return next_close_stream(s, v);
 }
