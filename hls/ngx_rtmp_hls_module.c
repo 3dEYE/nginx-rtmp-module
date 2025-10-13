@@ -84,7 +84,7 @@ typedef struct {
 	
     uint64_t                           first_frag_id;
     uint64_t                           ts_wrap_offset;
-    uint64_t                           last_flv_ts;	
+    uint64_t                           last_flv_ticks;	
 } ngx_rtmp_hls_ctx_t;
 
 
