@@ -574,6 +574,7 @@ ngx_rtmp_hls_write_playlist(ngx_rtmp_session_t *s)
 
     p = ngx_slprintf(p, end,
                      "#EXTM3U\n"
+                     "#EXT-X-COM-3DEYE:1\n"
                      "#EXT-X-VERSION:3\n"
                      "#EXT-X-MEDIA-SEQUENCE:%uL\n"
                      "#EXT-X-TARGETDURATION:%ui\n",
