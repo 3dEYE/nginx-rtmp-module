@@ -83,7 +83,8 @@ typedef struct {
     ngx_rtmp_hls_variant_t             *var;
 	
     uint64_t                           first_frag_id;
-    uint64_t                           first_flv_ts;	
+    uint64_t                           ts_wrap_offset;
+    uint64_t                           last_flv_ts;	
 } ngx_rtmp_hls_ctx_t;
 
 
@@ -876,18 +877,40 @@ ngx_rtmp_hls_get_fragment_id(ngx_rtmp_session_t *s, uint64_t ts)
 
     ctx = ngx_rtmp_get_module_ctx(s, ngx_rtmp_hls_module);
 
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    uint64_t now_ms = (uint64_t)tv.tv_sec * 1000ULL + (uint64_t)tv.tv_usec / 1000ULL;
+
     if(!ctx->first_frag_id)
     {
-        struct timeval tv;
-        gettimeofday(&tv, NULL);
-        uint64_t now_ms = (uint64_t)tv.tv_sec * 1000ULL + (uint64_t)tv.tv_usec / 1000ULL;
         ctx->first_frag_id = now_ms;
-        ctx->first_flv_ts = ts;	
+        ctx->ts_wrap_offset = 0;	
+        ctx->last_flv_ticks = ts;
         return now_ms;
     }
+        
+    uint64_t delta_ts;
+        
+   if(ts < ctx->last_flv_ticks)
+     delta_ts = ((uint32_t)(ts / 90) - (uint32_t)(ctx->last_flv_ticks / 90)) * 90;
+   else
+     delta_ts = ts - ctx->last_flv_ticks;
+
+    ctx->ts_wrap_offset += delta_ts;
+    ctx->last_flv_ticks = ts;
+
+    uint64_t calc_time = ctx->first_frag_id + ctx->ts_wrap_offset / 90;
+    /*
+    uint64_t diff = (now_ms > calc_time) ? (now_ms - calc_time) : (calc_time - now_ms);
+    if (diff > 15000) 
+    {
+        ctx->first_frag_id = now_ms;
+        ctx->ts_wrap_offset = 0;
+        ctx->last_flv_ticks = ts;
+        return now_ms;
+    }*/
     
-    uint64_t delta_ms = ts - ctx->first_flv_ts;
-    return ctx->first_frag_id + delta_ms;
+    return calc_time;
 }
 
 
@@ -1620,7 +1643,6 @@ ngx_rtmp_hls_close_stream(ngx_rtmp_session_t *s, ngx_rtmp_close_stream_t *v)
     ngx_rtmp_hls_close_fragment(s);
 	
     ctx->first_frag_id = 0;
-    ctx->first_flv_ts = 0;
 next:
     return next_close_stream(s, v);
 }
