@@ -900,6 +900,10 @@ ngx_rtmp_hls_get_fragment_id(ngx_rtmp_session_t *s, uint64_t ts)
        delta_ts = ts + (WRAP_TICKS - ctx->last_flv_ticks);
      else
      {
+       ngx_log_error(NGX_LOG_ERR, s->connection->log, 0,
+           "hls: non-monotonous timestamps detected (prev=%llu, cur=%llu)",
+            ctx->last_flv_ticks, ts);
+
        ctx->first_frag_id = now_ms;
        ctx->ts_wrap_offset = 0;	
        ctx->last_flv_ticks = ts;
@@ -915,9 +919,12 @@ ngx_rtmp_hls_get_fragment_id(ngx_rtmp_session_t *s, uint64_t ts)
     uint64_t calc_time = ctx->first_frag_id + ctx->ts_wrap_offset / 90ULL;
 
     uint64_t diff = (now_ms > calc_time) ? (now_ms - calc_time) : (calc_time - now_ms);
-	
+
     if (diff > 30000ULL) 
     {
+       ngx_log_error(NGX_LOG_ERR, s->connection->log, 0,
+           "hls: significant time drift detected (%llu ms)", diff);
+   
         ctx->first_frag_id = now_ms;
         ctx->ts_wrap_offset = 0;
         ctx->last_flv_ticks = ts;
