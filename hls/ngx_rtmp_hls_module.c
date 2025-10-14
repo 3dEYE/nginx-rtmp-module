@@ -889,12 +889,23 @@ ngx_rtmp_hls_get_fragment_id(ngx_rtmp_session_t *s, uint64_t ts)
         return now_ms;
     }
     
-	const uint64_t WRAP_TICKS = 0x1FFFFFFFULL * 90ULL;
-	
+    const uint64_t WRAP_TICKS = (0x1FFFFFFFULL) * 90ULL;
+    const uint64_t TREHSOLD_TICKS = WRAP_TICKS - (0x1388ULL * 90ULL);
+
     uint64_t delta_ts;
         
    if(ts < ctx->last_flv_ticks)
-     delta_ts = ts + (WRAP_TICKS - ctx->last_flv_ticks);
+   {
+     if(ctx->last_flv_ticks > TREHSOLD_TICKS)
+       delta_ts = ts + (WRAP_TICKS - ctx->last_flv_ticks);
+     else
+     {
+       ctx->first_frag_id = now_ms;
+       ctx->ts_wrap_offset = 0;	
+       ctx->last_flv_ticks = ts;
+       return now_ms;
+     }
+   }
    else
      delta_ts = ts - ctx->last_flv_ticks;
 
